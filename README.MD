@@ -1,51 +1,35 @@
 # Litewire
 
-Litewire is a small browser-side HTML-over-the-wire library. It binds HTTP
-requests, reactive state, and event expressions to HTML attributes, swaps
-server-rendered HTML into the page, and can load ES module components on
-demand.
+Litewire is a lightweight HTML-driven JavaScript library for reactive state,
+HTTP requests, dynamic ES modules, DOM swaps, browser history, plugins, and
+stores.
 
-Since version 1.0.5, Litewire adds reactive `lw:class` bindings, iterable lists with
-`template[lw:for]`, and event-triggered component mounting. It also improves
-radio model initialization and browser-history markup restoration.
+Visit [Litewire Official Site](https://litewire.zainurrahman.my.id) for complete documentation
 
-## Contents
+## Compatibility
 
-- [Install and start](#install-and-start)
-- [End-to-end example](#end-to-end-example)
-- [Configuration](#configuration)
-- [AJAX requests](#ajax-requests)
-- [Reactive state and bindings](#reactive-state-and-bindings)
-- [Lists](#lists)
-- [Dynamic components](#dynamic-components)
-- [HTML swaps and DOM updates](#html-swaps-and-dom-updates)
-- [Browser history](#browser-history)
-- [Lifecycle events](#lifecycle-events)
-- [CSRF](#csrf)
-- [Troubleshooting](#troubleshooting)
-- [Security considerations](#security-considerations)
-- [API reference](#api-reference)
+Litewire 1.1.0 is additive and backward compatible with 1.0.x:
 
-## Install and start
+- Existing `lw-*` and `lw:*` attributes continue to work.
+- Legacy JavaScript expressions remain the default.
+- Existing constructor options remain valid.
+- Existing global and local models remain supported.
+- Existing swap modes and history behavior remain unchanged.
+- New features are opt-in or supplied as additional APIs.
 
-### Use the browser file
+Use `expressionMode: "safe"` only after updating markup to safe expressions.
+The default `legacy` mode preserves existing applications.
 
-Download `litewire.js` and load it as an ES module:
+## Installation
+
+As an ES module:
 
 ```html
-<script type="module" src="/js/litewire.js"></script>
+<script type="module" src="/litewire.js"></script>
 ```
 
-Litewire creates `window.litewire` when the document is ready, unless that
-global already exists. It scans the page, binds supported attributes, and
-continues scanning elements added later.
-
-### Use the npm package
-
-Install the latest version from your configured npm registry (this example uses version 1.0.5, but many changes have been made in the later versions):
-
 ```sh
-npm install litewire@1.0.5
+npm install litewire
 ```
 
 Import the package from your application's JavaScript entry point:
@@ -54,530 +38,537 @@ Import the package from your application's JavaScript entry point:
 import "litewire";
 ```
 
-The package module auto-initializes in a browser environment. Do not create a
-second instance unless you intentionally want an additional set of listeners
-and observers.
+The module creates `window.litewire` when the DOM is ready.
 
-### First request
+For custom initialization:
 
 ```html
-<button
-  lw-get="/hello"
-  lw-target="#result"
->
-  Load greeting
-</button>
-
-<div id="result">The response will appear here.</div>
-```
-
-Litewire sends a GET request when the button is clicked and replaces the
-contents of `#result` with the response HTML.
-
-## End-to-end example
-
-This example uses an HTML form to submit a search query and swaps the
-server-rendered result into a separate element:
-
-```html
-<form
-  lw-get="/search"
-  lw-target="#search-results"
-  lw-indicator="#search-status"
->
-  <label>
-    Search
-    <input name="q" type="search" required>
-  </label>
-  <button type="submit">Search</button>
-  <span id="search-status" aria-live="polite">Ready</span>
-</form>
-
-<section id="search-results" aria-live="polite">
-  Enter a query to see results.
-</section>
-```
-
-The browser sends a request like `GET /search?q=...`. The endpoint should
-return an HTML fragment, for example:
-
-```html
-<h2>Results for “tea”</h2>
-<ul>
-  <li>Green tea</li>
-  <li>Black tea</li>
-</ul>
-```
-
-Litewire replaces the contents of `#search-results` with that fragment. The
-new content is scanned for Litewire attributes and any `lw-component` modules
-are loaded. No JSON decoding or client-side template rendering is performed.
-
-## Configuration
-
-Litewire resolves its base URL in this order:
-
-1. `baseUrl` constructor option
-2. `<meta name="base-url" content="...">`
-3. `window.AppConfig.baseUrl`
-4. `window.location.origin`
-
-The default loading class is `litewire-request`. Configure these values before
-Litewire auto-initializes by setting a meta tag or `window.AppConfig` before
-loading the module:
-
-```html
-<meta name="base-url" content="https://example.com/app">
-<script>
-  window.AppConfig = { baseUrl: "https://example.com/app" };
-</script>
-<script type="module" src="/js/litewire.js"></script>
-```
-
-The constructor also accepts options when you instantiate the exported class
-yourself:
-
-```js
-window.litewire = {};
-const { default: Litewire } = await import("./litewire.js");
-
-window.litewire = new Litewire({
-  baseUrl: "https://example.com/app",
-  loadingClass: "is-loading",
-});
-```
-
-The placeholder prevents the module's browser auto-initializer from creating
-another instance before your configured instance is constructed.
-
-Request and component paths are joined to the resolved base URL. Leading
-slashes are removed from the supplied path before joining.
-
-## AJAX requests
-
-Litewire recognizes `lw-get`, `lw-post`, `lw-put`, and `lw-delete`. It binds
-forms to `submit` by default and other elements to `click`. Set `lw-trigger` to
-choose a different event or to run a request when the element is scanned:
-
-```html
-<form lw-post="/messages" lw-target="#messages">
-  <label>
-    Message
-    <input name="message" required>
-  </label>
-  <button type="submit">Send</button>
-</form>
-
-<div id="messages"></div>
-```
-
-For GET requests, form fields are encoded as URL query parameters. For POST,
-PUT, and DELETE requests, a containing form is sent as `FormData`. If the
-trigger is not in a form, no request body is added.
-
-```html
-<input
-  name="q"
-  lw-get="/search"
-  lw-trigger="keyup"
-  lw-target="#results"
-  lw-indicator="#search-status"
->
-<span id="search-status" class="litewire-indicator">Searching…</span>
-<div id="results"></div>
-```
-
-When a request starts, Litewire adds the configured loading class to the
-trigger and its indicators. Indicators default to `.litewire-indicator`
-descendants of the trigger; `lw-indicator` can instead specify a document-wide
-CSS selector. Litewire removes the class when the request finishes, whether it
-succeeds or fails.
-
-Use `lw-trigger="load"` with a request attribute to start a request as soon as
-the element is scanned:
-
-```html
-<section
-  lw-get="/account/summary"
-  lw-trigger="load"
-  lw-target="#account-summary"
->
-  Loading account summary…
-</section>
-<div id="account-summary"></div>
-```
-
-### Request and form behavior
-
-- A form listens for `submit` by default. Other elements listen for `click`.
-  Set `lw-trigger` to a DOM event name to use another event; `load` runs the
-  request immediately when the element is discovered.
-- A GET request serializes all successful controls in the nearest containing
-  form as URL query parameters. If there is no containing form, a control with
-  a `name` and `value` contributes that one parameter.
-- POST, PUT, and DELETE requests send the nearest containing form as
-  `FormData`. If there is no form, Litewire sends no request body.
-- Litewire checks `response.ok`; a non-success status is treated as a request
-  failure. Successful response bodies are read as text and inserted as HTML.
-  Set the response `Content-Type` appropriately on the server, even though
-  Litewire does not parse it.
-- `lw-target` is resolved with `document.querySelector`. If omitted, the
-  triggering element is the target. Ensure the selector matches the intended
-  element when the response is applied.
-- A trigger and each loading indicator receive the configured loading class
-  while the request is in flight. By default, indicators are descendants with
-  the `litewire-indicator` class; `lw-indicator` can select indicators
-  elsewhere in the document.
-- Request failures are logged to the console and emit `litewire:error` from
-  the trigger. The loading class is removed on both success and failure.
-
-`lw-trigger="load"` is useful for initial content, but avoid putting it on
-large numbers of elements if they would all issue requests at once.
-
-## Reactive state and bindings
-
-Litewire provides a small reactive layer using `lw:state`, `lw:model`,
-`lw:text`, `lw:show`, `lw:class`, `lw:for`, and event-expression attributes.
-The colon in these attribute names is intentional.
-
-### Local state
-
-Put `lw:state` on an element to create state for that element and its
-descendants. Its value must be a JavaScript expression that evaluates to an
-object:
-
-```html
-<section lw:state="{ count: 0, visible: true }">
-  <button lw:click="count++">Count: <span lw:text="count"></span></button>
-  <p lw:show="visible">This paragraph can be hidden.</p>
-  <button lw:click="visible = !visible">Toggle paragraph</button>
-</section>
-```
-
-Assignments and deletions of top-level state properties trigger rendering of
-bindings on that element and its descendants that belong to that state root.
-State is shallowly reactive:
-mutating a nested object or array in place does not itself trigger a render.
-Replace the top-level property to trigger one, for example
-`settings = { ...settings, enabled: false }`.
-
-Nested `lw:state` elements establish their own state scope. A binding uses the
-nearest ancestor state root. Bindings outside a state root use Litewire's
-global models instead.
-
-### Text and visibility
-
-- `lw:text="expression"` evaluates the expression and writes its result as
-  text. `null` and `undefined` render as an empty string.
-- `lw:show="expression"` sets the element's `hidden` property based on the
-  truthiness of the result.
-- `lw:class="{ className: expression }"` adds each class whose expression is
-  truthy and removes classes previously managed by this binding when they
-  become false. Other classes on the element are left alone; a key may contain
-  multiple space-separated class names.
-
-Expressions are evaluated when the element is first scanned and again when
-their owning local state renders. Global model updates refresh matching
-`lw:text` bindings and reevaluate global `lw:class` bindings and loops.
-
-### Lists
-
-Use `lw:for` on a `<template>` to repeat its contents for each value in an
-iterable. The repeated expressions can access the item name and `$index`;
-`(item, index)` also declares a named index:
-
-```html
-<ul lw:state="{ items: ['Apples', 'Pears'] }">
-  <template lw:for="(item, index) of items">
-    <li>
-      <span lw:text="index + 1"></span>.
-      <span lw:text="item"></span>
-    </li>
-  </template>
-</ul>
-```
-
-The expression must evaluate to an iterable, such as an array, string, `Set`,
-or `Map`; `null` and `undefined` render no rows. Assign a new array to the
-top-level state property to refresh the list. Litewire recreates the repeated
-DOM when the owning state renders; it does not key or preserve individual rows
-across updates. `lw:for` also works with global models set through
-`litewire.setModel()`.
-
-### Form models
-
-```html
-<div lw:state="{ name: '' }">
-  <label>
-    Your name
-    <input lw:model="name">
-  </label>
-  <p>Hello, <span lw:text="name"></span>.</p>
-</div>
-```
-
-The default `lw:model` and `lw:model.live` listen for `input`.
-`lw:model.change` listens for `change`, and `lw:model.blur` listens for `blur`.
-For checkboxes, the model value is a boolean; for radio inputs, it is the
-checked value or `null`. Unchecked radio buttons do not initialize or overwrite
-the shared model; other controls use their value.
-
-Without a local `lw:state` root, models are stored globally and can be read or
-written with the instance methods `litewire.getModel(name)` and
-`litewire.setModel(name, value)`. Global model changes dispatch a
-`litewire:model` event on `document`, with `{ name, value }` in `event.detail`.
-
-For example, a control outside a local state root can populate a global model,
-and a matching text binding can display it:
-
-```html
-<input name="status" lw:model="status" aria-label="Status">
-<p>Current status: <span lw:text="status"></span></p>
-
 <script type="module">
-  import "litewire";
+  window.litewire = {};
+  const { Litewire } = await import("/litewire.js");
 
-  window.addEventListener("DOMContentLoaded", () => {
-    window.litewire.setModel("status", "Ready");
+  window.litewire = new Litewire({
+    baseUrl: "/app",
+    loadingClass: "is-loading",
   });
 </script>
 ```
 
-When setting global models from application code, set them on the initialized
-`window.litewire` instance. `setModel()` updates a `lw:text` binding whose
-expression is exactly that model name, reevaluates global `lw:class` and
-`lw:for` bindings, and dispatches `litewire:model`.
+The placeholder prevents double initialization before the configured instance
+is assigned.
 
-A model name beginning with `#` or `.` is treated as a CSS selector instead of
-a state key. Litewire copies the control's value to matching elements (to
-`value` for form controls, otherwise to `textContent`) and dispatches
-`litewire:model` on each target with `{ value }` in `event.detail`.
+## Configuration
 
-For example, `lw:model="#live-preview"` copies an input value to the
-`textContent` of the element with that ID. Selector-based models update the
-matching targets; they are not reactive state properties.
-
-### Event expressions
-
-Supported event attributes are:
-
-```text
-lw:click   lw:input   lw:change   lw:submit
-lw:keydown lw:keyup   lw:focus    lw:blur
+```js
+new Litewire({
+  baseUrl: "/app",
+  loadingClass: "litewire-request",
+  expressionMode: "legacy", // or "safe"
+  requestDefaults: {
+    headers: { "X-App": "demo" },
+    credentials: "same-origin",
+    timeout: 10000,
+    concurrency: "parallel", // parallel, replace, or cancel
+    retries: 2,
+    retryDelay: 250,
+  },
+});
 ```
 
-The attribute value is evaluated when its event fires. Within the expression,
-the nearest local state properties (or global models) are in scope. Special
-values are available:
+`baseUrl` resolution order is:
 
-- `$event`: the DOM event
-- `$el`: the element carrying the directive
-- `$value`: the current value of that element
-- `$state`: the current state object
-- `$wire`: the Litewire instance
+1. Constructor `baseUrl`
+2. `<meta name="base-url" content="...">`
+3. `window.AppConfig.baseUrl`
+4. `window.location.origin`
+
+## HTTP Requests
 
 ```html
-<div lw:state="{ query: '' }">
-  <input lw:model="query">
-  <button lw:click="console.log(query, $event)">Log query</button>
+<button
+  lw-post="/messages"
+  lw-target="#messages"
+  lw-swap="prepend"
+  lw-indicator="#saving"
+>
+  Send
+</button>
+
+<span id="saving" class="litewire-indicator" hidden>Saving...</span>
+<div id="messages"></div>
+```
+
+Supported request attributes:
+
+| Attribute | Purpose |
+|---|---|
+| `lw-get` | GET request |
+| `lw-post` | POST request |
+| `lw-put` | PUT request |
+| `lw-patch` | PATCH request |
+| `lw-delete` | DELETE request |
+| `lw-trigger` | DOM event, `load`, or polling interval such as `every 5s` |
+| `lw-target` | Response target CSS selector |
+| `lw-swap` | `innerHTML`, `outerHTML`, `prepend`, `append`, positional swaps, `delete`, `none`, or `textContent` |
+| `lw-select` | CSS selector for content to extract from the response |
+| `lw-swap-oob` | Response element attribute for updating another target |
+| `lw-indicator` | Loading indicator CSS selector |
+| `lw-push-url` | `true`, `false`, or a custom URL |
+| `lw-headers` | JSON object of additional headers |
+| `lw-credentials` | Fetch credentials policy |
+| `lw-json` | Send JSON; optional expression is the payload |
+| `lw-timeout` | Abort timeout in milliseconds |
+| `lw-retries` | Retry count |
+| `lw-retry-delay` | Base retry delay in milliseconds |
+| `lw-concurrency` | `parallel`, `replace`, or `cancel` |
+
+For GET requests, a containing form or control supplies query parameters.
+For POST, PUT, PATCH, and DELETE requests, Litewire sends the nearest form as
+`FormData` unless `lw-json` is present.
+
+JSON examples:
+
+```html
+<button
+  lw-post="/tasks"
+  lw-json
+  lw-target="#task"
+  lw-headers='{"X-Requested-With":"Litewire"}'
+>
+  Create
+</button>
+
+<button
+  lw-patch="/tasks/42"
+  lw-json="{ done: true }"
+  lw-target="#task"
+>
+  Complete
+</button>
+```
+
+The second example remains valid in legacy expression mode. Safe expression
+mode does not evaluate JSON objects containing method calls or JavaScript.
+
+### Concurrency
+
+```html
+<input
+  lw-get="/search"
+  lw-trigger="input"
+  lw-concurrency="replace"
+  lw-timeout="5000"
+  lw-retries="2"
+>
+```
+
+- `parallel` allows multiple requests.
+- `replace` aborts the element's previous request.
+- `cancel` ignores a new request while one is active.
+
+### Polling
+
+Use the `every` trigger with a time interval to poll an endpoint:
+
+```html
+<section
+  lw-get="/notifications"
+  lw-trigger="every 5s"
+  lw-target="#notifications"
+>
+  Waiting for notifications...
+</section>
+<div id="notifications"></div>
+```
+
+Intervals accept milliseconds, seconds, or minutes (`every 500ms`, `every 5s`,
+`every 1m`). The first request runs after one interval. Polling stops when the
+trigger element is removed or when `litewire.destroy()` is called. Polling is
+for request attributes; component triggers remain event-driven.
+
+Application code can abort a request:
+
+```js
+litewire.abort(document.querySelector("#search"));
+```
+
+### Loading classes and lifecycle events
+
+Litewire adds the configured loading class to the trigger and indicators.
+It dispatches these bubbling events:
+
+```js
+document.addEventListener("litewire:beforeRequest", (event) => {
+  console.log(event.detail.method, event.detail.url);
+});
+
+document.addEventListener("litewire:afterRequest", (event) => {
+  console.log(event.detail.status);
+});
+
+document.addEventListener("litewire:error", (event) => {
+  console.error(event.detail.error);
+});
+```
+
+## Local Reactive State
+
+```html
+<div lw:state="{ open: false, count: 0 }">
+  <button lw:click="open = !open">Toggle</button>
+  <button lw:click="count++">Increment</button>
+  <p lw:show="open" lw:text="count"></p>
 </div>
 ```
 
-Supported event modifiers:
+State changes update `lw:text`, `lw:show`, `lw:class`, and `lw:for`.
 
-| Modifier | Behavior |
-|---|---|
-| `.prevent` | Calls `preventDefault()` |
-| `.stop` | Calls `stopPropagation()` |
-| `.once` | Runs the handler at most once |
-| `.capture` | Registers the listener in capture phase |
-| `.passive` | Registers a passive listener |
-| `.self` | Runs only when the event target is the directive element |
-| `.outside` | Runs only when the event target is outside the directive element |
-| `.window` | Registers the listener on `window` |
-| `.document` | Registers the listener on `document` |
-| `.debounce` | Delays execution until events stop for 250 ms |
-| `.throttle` | Runs at most once per 250 ms |
-
-Modifiers can be combined, for example `lw:click.prevent.once="save()"`.
-Debounce and throttle delays can be customized in milliseconds, for example
-`lw:input.debounce.400ms="search()"` or
-`lw:click.throttle.1000ms="refresh()"`. `.outside` listens at the document
-level so it can observe events outside the element.
-
-## Dynamic components
-
-An element with `lw-component` dynamically imports a JavaScript module. The
-path is joined to Litewire's base URL. Litewire selects the module's default
-export first, then its first export. If the selected export is a function, it
-is called with the host element and its `data-*` attributes converted to an
-object:
+Litewire 1.1.0 wraps nested objects and arrays, so nested assignments also
+trigger rendering:
 
 ```html
-<div
-  lw-component="components/greeting.js"
-  data-user-name="Ada"
-></div>
+<div lw:state="{ user: { name: 'Maya' } }">
+  <input lw:model="user.name">
+  <p lw:text="user.name"></p>
+</div>
+```
+
+Legacy expression state is evaluated with JavaScript by default. Safe expression
+mode accepts JSON-compatible state objects:
+
+```html
+<div lw:state='{"open": false, "count": 0}'></div>
+```
+
+Configure safe mode before Litewire initializes:
+
+```html
+<meta name="litewire-expression-mode" content="safe">
+```
+
+The constructor `expressionMode: "safe"` option is preferred for application
+code. Both browser auto-initialization and custom initialization must use the
+same mode.
+
+## Expression Variables
+
+Event expressions receive:
+
+- `$event`
+- `$el`
+- `$value`
+- `$state`
+- `$wire`
+- `$index`
+
+Loop item names and loop index names are available inside `lw:for` templates.
+
+Supported event modifiers include:
+
+- `.prevent`
+- `.stop`
+- `.once`
+- `.capture`
+- `.passive`
+- `.self`
+- `.outside`
+- `.window`
+- `.document`
+- `.debounce.300ms`
+- `.throttle.300ms`
+
+Example:
+
+```html
+<input lw:input.debounce.300ms="search = $value">
+<div lw:click.outside="open = false">Menu</div>
+```
+
+## Bindings
+
+| Attribute | Behavior |
+|---|---|
+| `lw:text="expression"` | Sets `textContent` |
+| `lw:show="expression"` | Sets `hidden` |
+| `lw:class="expression"` | Adds enabled classes from an object |
+| `lw:model="name"` | Updates state/global model on input |
+| `lw:model.live` | Alias for input binding |
+| `lw:model.change` | Updates on change |
+| `lw:model.blur` | Updates on blur |
+
+For a global model:
+
+```html
+<input lw:model="status" aria-label="Status">
+<p><span lw:text="status"></span></p>
 ```
 
 ```js
-// /app/components/greeting.js
-export default class Greeting {
-  constructor(element, params) {
-    element.textContent = `Hello, ${params.userName}!`;
+litewire.setModel("status", "Ready");
+litewire.getModel("status"); // "Ready"
+```
+
+You can update matching DOM targets directly:
+
+```html
+<input lw:model="#live-preview">
+<p id="live-preview"></p>
+```
+
+## Lists
+
+```html
+<template lw:for="(item, index) in items">
+  <article lw:text="item.name"></article>
+</template>
+```
+
+Use `lw:key` for stable keyed reconciliation:
+
+```html
+<template lw:for="item in items" lw:key="item.id">
+  <article lw:text="item.name"></article>
+</template>
+```
+
+When no key is supplied, Litewire preserves its original rebuild behavior.
+A keyed list keeps matching nodes and updates their loop scope.
+
+## Dynamic Components
+
+```html
+<div
+  lw-component="/components/counter.js"
+  lw-trigger="load"
+></div>
+```
+
+The module may export a default function or class:
+
+```js
+export default function counter(element, params) {
+  element.textContent = params.label || "Ready";
+
+  return () => {
+    // Optional unmount cleanup
+  };
+}
+```
+
+Class components may implement `unmount()` or `destroy()`:
+
+```js
+export default class Counter {
+  constructor(element, params) {}
+
+  unmount() {
+    // Cleanup timers, listeners, subscriptions, etc.
   }
 }
 ```
 
-New components inserted by a swap or added to the document are discovered
-automatically. By default, and with `lw-trigger="load"`, a component mounts
-when discovered. Set `lw-trigger` to another event name to defer mounting
-until that event fires. On a triggered component, `lw-target` optionally
-selects the element passed to the component constructor; the component path
-and `data-*` parameters still come from the element carrying `lw-component`.
-A component is mounted only once after a successful mount. To load one after
-an event and mount it into another element, put `lw-trigger` and `lw-target`
-on the component source:
+Litewire calls unmount/destroy cleanup when a mounted root or one of its
+descendants is removed from `document.body`.
+
+## Stores
+
+```js
+const cart = litewire.store("cart", {
+  items: [],
+  get count() {
+    return this.items.length;
+  },
+});
+
+cart.items.push({ id: 1 });
+```
+
+Stores are reactive, scoped application objects. Subscribe to DOM changes with
+the existing custom events or call `litewire.process(document)` after
+application-managed DOM updates.
+
+## Plugins and Extensions
+
+```js
+litewire.plugin("analytics", (litewire) => {
+  document.addEventListener("litewire:afterRequest", (event) => {
+    console.log("request", event.detail);
+  });
+});
+
+litewire.extension("json-response", {
+  handle(response) {
+    return response.json();
+  },
+});
+```
+
+Plugins receive the Litewire instance during installation. Extensions are
+registered by name for application use.
+
+Litewire does not provide a WebSocket wrapper. Applications that need WebSockets
+can use the browser's native `WebSocket` API directly.
+
+Litewire does not provide a Server-Sent Events helper. Applications that need
+SSE can use the browser's native `EventSource` API directly.
+
+## HTML Swaps and History
+
+Litewire's innerHTML/outerHTML swap behavior continues to scan and mount new
+Litewire markup.
 
 ```html
 <button
-  type="button"
-  lw-component="components/widget.js"
-  lw-trigger="click"
-  lw-target="#widget"
-  data-mode="compact"
->
-  Load widget
-</button>
-<div id="widget"></div>
-```
-
-The module path and `data-*` parameters come from the element carrying
-`lw-component`; `lw-target` is the element passed to the component.
-
-## HTML swaps and DOM updates
-
-Set `lw-target` to a CSS selector to choose where a response is inserted. If
-omitted, the element that triggered the request is the target. `lw-swap`
-controls how response HTML is applied:
-
-| Value | Behavior |
-|---|---|
-| `innerHTML` (default) | Replaces the target's contents |
-| `outerHTML` | Replaces the target element |
-| `prepend` | Inserts response HTML at the beginning of the target |
-| `append` | Inserts response HTML at the end of the target |
-
-Litewire scans swapped content and mounts its components. It also observes
-added DOM elements so directives in newly inserted content are bound
-automatically.
-
-## Browser history
-
-Set `lw-push-url="true"` to push the request URL to browser history, or provide
-a custom URL as the attribute value:
-
-```html
-<a
-  href="/products"
-  lw-get="/products"
-  lw-target="#page"
+  lw-get="/page/two"
+  lw-target="#content"
   lw-push-url="true"
 >
-  Products
-</a>
+  Next
+</button>
 ```
 
-Litewire stores the URL, target selector, swap type, and target markup in
-history state. When it creates the initial history entry, it saves the current
-markup so Back can restore the prior view. For `outerHTML`, cached markup
-includes the target element itself. When navigating with Back or Forward,
-Litewire restores cached markup when the target still exists; otherwise it
-attempts to fetch the stored URL. This caches only the selected target's
-markup, not the complete document or JavaScript state.
+Back and Forward restore Litewire-cached markup or fetch a fallback URL.
 
-## Lifecycle events
-
-Litewire dispatches bubbling events from the request trigger:
-
-| Event | `event.detail` | When it fires |
-|---|---|---|
-| `litewire:beforeRequest` | — | Immediately before sending a request |
-| `litewire:afterRequest` | — | After a successful response has been swapped |
-| `litewire:error` | `{ error }` | On a network failure or non-success HTTP response |
-
-Reactive local state also dispatches `litewire:render` from its state root
-after a render, with `{ state }` in `event.detail`.
-
-```js
-document.addEventListener("litewire:error", (event) => {
-  console.error("Litewire request failed:", event.detail.error);
-});
-
-document.addEventListener("litewire:render", (event) => {
-  console.log("State rendered:", event.detail.state);
-});
-```
-
-## CSRF
-
-When this meta tag is present, Litewire adds its token as the
-`X-CSRF-TOKEN` header to outgoing requests:
+Select part of a response:
 
 ```html
-<meta name="csrf-token" content="your-server-generated-token">
+<button lw-get="/dashboard" lw-select="#dashboard-summary" lw-target="#summary">
+  Refresh summary
+</button>
 ```
 
-The server must still validate the token and enforce its own authorization and
-request protections.
+Update a separate target with an out-of-band response element:
 
-## Troubleshooting
+```html
+<button lw-get="/notifications" lw-target="#notification-list">
+  Refresh notifications
+</button>
+<ul id="notification-list">...</ul>
+<span id="notification-count">0</span>
+```
 
-| Symptom | Things to check |
-|---|---|
-| The global `window.litewire` is missing | Load Litewire in a browser as a module and check the console for module loading errors. Auto-initialization occurs after the document is ready. |
-| A request does not run | Confirm the element has one of `lw-get`, `lw-post`, `lw-put`, or `lw-delete`. Check its default or configured `lw-trigger` event and whether another handler prevents the event from reaching it. |
-| The server receives no form values | Make sure the trigger is inside the form, or is the form itself. Non-GET requests without a containing form have no body. For GET, a standalone control needs both `name` and `value`. |
-| The request succeeds but the page does not change | Return an HTML fragment, verify `lw-target` matches an element, and check that the selected `lw-swap` behavior is suitable. |
-| A request reports an error | Inspect the browser console and the `litewire:error` event. Litewire treats HTTP statuses outside the 2xx range as failures. |
-| A state binding stays unchanged | Confirm the binding is under the intended `lw:state` root. Replace a top-level state property; nested mutations are not observed. |
-| A component does not mount | Check the module URL, its default or first export, and that the export is a function. For deferred components, verify the triggering event and optional `lw-target` selector. |
-| A directive in newly inserted HTML does not run | Ensure the HTML is inserted through a Litewire swap or added to the observed document body. The observer watches additions under `document.body`. |
+The response can contain the main fragment and another target:
 
-## Security considerations
+```html
+<ul>...notification items...</ul>
+<span id="notification-count" lw-swap-oob="innerHTML:#notification-count">4</span>
+```
 
-Litewire inserts response bodies as HTML. Only return trusted or appropriately
-sanitized HTML from your server.
+Without an explicit selector, `lw-swap-oob="true"` uses the response element's
+ID and replaces the matching target with its outer HTML. OOB attributes support
+`innerHTML`, `outerHTML`, `prepend`, `append`, `beforebegin`, and `afterend`
+followed by `:<selector>`.
 
-`lw:state` and event-expression attributes are evaluated as JavaScript. Use
-them only in markup you control; do not construct these expressions from
-untrusted user input.
+### Additional reactive bindings
 
-## API reference
+`lw:bind` applies an object of attributes, properties, classes, and styles:
 
-| Attribute / API | Description |
-|---|---|
-| `lw-get`, `lw-post`, `lw-put`, `lw-delete` | Request path and HTTP method |
-| `lw-trigger` | Request event (defaults to `click` or form `submit`; `load` runs on scan); for components, event to defer mounting |
-| `lw-target` | CSS selector for the response target; for a triggered component, selects the element passed to the component |
-| `lw-swap` | `innerHTML`, `outerHTML`, `prepend`, or `append` |
-| `lw-indicator` | CSS selector for loading indicators |
-| `lw-push-url` | `true`, `false`, or a custom history URL |
-| `lw-component` | Path to a dynamically imported ES module; its default export or first export is mounted |
-| `lw:state` | JavaScript object expression that initializes local reactive state |
-| `lw:model`, `.live`, `.change`, `.blur` | Bind a form control to a state or global model |
-| `lw:text` | Render an expression as text |
-| `lw:show` | Toggle the element's `hidden` property from an expression |
-| `lw:class` | Add or remove classes reactively from an object expression |
-| `template[lw:for]` | Repeat template contents for an iterable expression; item and index variables are available to bindings |
-| `lw:click`, `lw:input`, `lw:change`, `lw:submit`, `lw:keydown`, `lw:keyup`, `lw:focus`, `lw:blur` | Evaluate an expression in response to an event; supports the modifiers documented above |
-| `litewire.getModel(name)` | Read a global model |
-| `litewire.setModel(name, value)` | Set a global model and update matching bindings |
-| `new Litewire({ baseUrl, loadingClass })` | Construct and initialize an instance with optional configuration |
+```html
+<button lw:bind="{ disabled: saving, title: label, class: { active: selected } }">
+  Save
+</button>
+```
 
-The browser module exports the `Litewire` class as its default export and
-auto-creates `window.litewire` if that global is not already set. When creating
-a custom instance, set `window.litewire` to a placeholder before importing the
-module if needed to prevent auto-initialization, then assign the instance.
+Event-handler attributes and `innerHTML`/`outerHTML` cannot be set with `lw:bind`.
+`lw:html` inserts HTML from a state expression; only use trusted or sanitized
+content:
 
-**Buy my kids schoolbooks:** [https://paypal.me/justumg](https://paypal.me/justumg)
+```html
+<div lw:html="trustedMarkup"></div>
+```
+
+Use `template[lw:if]` to create and remove a DOM subtree:
+
+```html
+<template lw:if="detailsOpen">
+  <section>Details</section>
+</template>
+```
+
+Litewire scans inserted markup and runs component cleanup when a subtree is
+actually removed. Moving a node within the document does not count as removal.
+
+## Processing and Cleanup
+
+```js
+litewire.process(document);
+litewire.destroy();
+```
+
+- `process(root)` scans and mounts Litewire directives and components in `root`.
+- `destroy()` disconnects the mutation observer and aborts active requests.
+- `litewire.abort(element)` aborts one element request.
+
+## Security
+
+- Insert only trusted or sanitized server HTML.
+- Do not build HTML or expressions from untrusted input.
+- Use `expressionMode: "safe"` for stricter expression handling.
+- Safe mode is opt-in to preserve 1.0.x applications.
+- Validate CSRF tokens and authorization on the server.
+
+Litewire sends `X-CSRF-TOKEN` when this meta tag exists:
+
+```html
+<meta name="csrf-token" content="server-generated-token">
+```
+
+## Public API
+
+```text
+Litewire
+Litewire.version
+Litewire.VERSION
+new Litewire(options)
+litewire.process(root)
+litewire.destroy()
+litewire.abort(element)
+litewire.plugin(name, implementation)
+litewire.extension(name, implementation)
+litewire.store(name, initialState)
+litewire.getModel(name)
+litewire.setModel(name, value)
+```
+
+## Testing
+
+Run the automated suite:
+
+```sh
+npm test
+```
+
+Run only unit tests:
+
+```sh
+npm run test:unit
+```
+
+Run real Chromium browser tests:
+
+```sh
+npx playwright install chromium
+npm run test:browser
+```
+
+Run both suites:
+
+```sh
+npm run test:all
+```
+
+Unit tests use jsdom and Node's built-in test runner. Browser tests use
+Playwright with a local HTTP server. The suites currently verify:
+
+- Legacy nested reactivity
+- Safe expression reads and assignments
+- PATCH, JSON, headers, credentials, and DOM swaps
+- Replace-concurrency request abort behavior
+- Keyed loop node reuse and rebinding
+- Stores, plugins, extensions, processing, and destruction
+- Polling, timeout/retries, response selection, OOB swaps, and the new bindings
+- Real Chromium HTTP, dynamic ES module loading, history, and
+  component unmount behavior
+
+
+**Help me buy my kids schoolbooks:** [https://paypal.me/justumg](https://paypal.me/justumg)

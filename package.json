@@ -1,6 +1,6 @@
 {
   "name": "litewire",
-  "version": "1.0.8",
+  "version": "1.1.0",
   "description": "A lightweight HTML-driven request engine with reactive state and dynamic ES module components.",
   "main": "./src/litewire.js",
   "module": "./src/litewire.js",
@@ -10,11 +10,18 @@
     "node": ">=18.0.0"
   },
   "exports": {
-    ".": "./src/litewire.js"
+    ".": {
+      "production": "./src/litewire.min.js",
+      "default": "./src/litewire.js"
+    },
+    "./min": "./src/litewire.min.js"
   },
   "files": [
     "src/litewire.js",
-    "README.md"
+    "src/litewire.min.js",
+    "README.MD",
+    "CONTRIBUTING.MD",
+    "LICENSE"
   ],
   "keywords": [
     "ajax",
@@ -33,5 +40,5 @@
   "bugs": {
     "url": "https://github.com/languaojs/litewire/issues"
   },
-  "homepage": "https://github.com/languaojs/litewire#readme"
+  "homepage": "https://litewire.zainurrahman.my.id"
 }
